@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dungeon Game</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #12121f; color: #e0e0e0; font-family: monospace; display: flex; justify-content: center; padding: 24px 16px; min-height: 100vh; }
+    #app { width: 100%; max-width: 680px; }
+    h1 { font-size: 20px; font-weight: 500; color: #fff; margin-bottom: 16px; letter-spacing: 1px; }
+    #hud { display: flex; gap: 20px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+    .hud-item { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #888; }
+    .hud-val { font-size: 14px; font-weight: 500; color: #e0e0e0; }
+    #msg-box { min-height: 22px; font-size: 13px; color: #888; margin-bottom: 8px; padding: 4px 8px; border-left: 2px solid #333; }
+    #canvas-wrap { position: relative; display: inline-block; border: 1px solid #2d2d3a; border-radius: 8px; overflow: hidden; }
+    canvas { display: block; image-rendering: pixelated; }
+    #overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.8); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; border-radius: 8px; }
+    #overlay h2 { color: #fff; font-size: 22px; font-weight: 500; }
+    #overlay p { color: rgba(255,255,255,0.65); font-size: 14px; text-align: center; max-width: 240px; }
+    #overlay button { padding: 8px 28px; background: #1e1e2e; border: 1px solid #444; border-radius: 8px; font-size: 14px; cursor: pointer; color: #e0e0e0; font-family: monospace; }
+    #overlay button:hover { background: #2a2a3e; }
+    #controls { margin-top: 12px; display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); gap: 5px; }
+    .ctrl-btn { background: #1e1e2e; border: 1px solid #333; border-radius: 8px; font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #e0e0e0; transition: background 0.1s; user-select: none; }
+    .ctrl-btn:active { background: #2a2a3e; transform: scale(0.95); }
+    .ctrl-blank { visibility: hidden; }
+    #legend { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12px; color: #666; }
+    .leg-item { display: flex; align-items: center; gap: 5px; }
+    .leg-dot { width: 14px; height: 14px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: bold; color: #fff; }
+    #kbd-hint { margin-top: 10px; font-size: 11px; color: #555; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <h1>⚔ Dungeon Game</h1>
+  <div id="hud">
+    <div class="hud-item"><span>Level</span><span class="hud-val" id="hud-level">1</span></div>
+    <div class="hud-item"><span>Lives</span><span class="hud-val" id="hud-lives">❤️❤️❤️</span></div>
+    <div class="hud-item"><span>Key</span><span class="hud-val" id="hud-key">✗</span></div>
+    <div class="hud-item"><span>Door</span><span class="hud-val" id="hud-door">locked</span></div>
+  </div>
+  <div id="msg-box">Use WASD ou setas para mover. Pressione I para interagir.</div>
+  <div id="canvas-wrap">
+    <canvas id="gc"></canvas>
+    <div id="overlay">
+      <h2 id="ov-title">Game Over</h2>
+      <p id="ov-msg">Você perdeu todas as vidas.</p>
+      <button onclick="restartGame()">Jogar novamente</button>
+    </div>
+  </div>
+  <div style="display:flex; gap:20px; align-items:flex-start; margin-top:10px; flex-wrap:wrap;">
+    <div id="controls">
+      <div class="ctrl-blank"></div>
+      <button class="ctrl-btn" id="btn-up">↑</button>
+      <div class="ctrl-blank"></div>
+      <button class="ctrl-btn" id="btn-left">←</button>
+      <button class="ctrl-btn" style="font-size:13px;" id="btn-interact">I</button>
+      <button class="ctrl-btn" id="btn-right">→</button>
+      <div class="ctrl-blank"></div>
+      <button class="ctrl-btn" id="btn-down">↓</button>
+      <div class="ctrl-blank"></div>
+    </div>
+    <div>
+      <div id="legend">
+        <div class="leg-item"><div class="leg-dot" style="background:#378ADD;">@</div><span>você</span></div>
+        <div class="leg-item"><div class="leg-dot" style="background:#F09595;">K</div><span>chave</span></div>
+        <div class="leg-item"><div class="leg-dot" style="background:#639922;">D</div><span>porta</span></div>
+        <div class="leg-item"><div class="leg-dot" style="background:#EF9F27;">B</div><span>botão</span></div>
+        <div class="leg-item"><div class="leg-dot" style="background:#E24B4A;">X</div><span>monstro</span></div>
+        <div class="leg-item"><div class="leg-dot" style="background:#993556;">V</div><span>perseguidor</span></div>
+        <div class="leg-item"><div class="leg-dot" style="background:#555;">▲</div><span>espinho</span></div>
+        <div class="leg-item"><div class="leg-dot" style="background:#185FA5;">&lt;&gt;</div><span>teleporte</span></div>
+      </div>
+      <div id="kbd-hint">Teclado: WASD / ↑↓←→ para mover, I para interagir</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Types ───────────────────────────────────────────────
+const TILE = 20;
+
+// ─── Map builders ────────────────────────────────────────
+function makeLevel1() {
+  const W = 10, H = 10;
+  const g = Array.from({ length: H }, () => Array(W).fill('.'));
+  for (let i = 0; i < W; i++) { g[0][i] = '*'; g[H-1][i] = '*'; }
+  for (let i = 0; i < H; i++) { g[i][0] = '*'; g[i][W-1] = '*'; }
+  g[3][3] = '@';
+  g[7][7] = 'D';
+  return { grid: g, W, H, px: 1, py: 1, hasKey: false, doorOpen: false, buttonPressed: false, monsters: [], tpLeft: null, tpRight: null };
+}
+
+function makeLevel2() {
+  const W = 20, H = 20;
+  const g = Array.from({ length: H }, () => Array(W).fill('.'));
+  for (let i = 0; i < W; i++) { g[0][i] = '*'; g[H-1][i] = '*'; }
+  for (let i = 0; i < H; i++) { g[i][0] = '*'; g[i][W-1] = '*'; }
+  g[2][1] = '@';
+  g[7][7] = 'D';
+  g[8][7] = '#'; g[7][6] = '#'; g[7][8] = '#'; g[6][7] = '#';
+  g[5][5] = 'B';
+  return {
+    grid: g, W, H, px: 1, py: 1, hasKey: false, doorOpen: false, buttonPressed: false,
+    monsters: [{ x: 10, y: 10, type: 'random' }, { x: 18, y: 18, type: 'chase' }],
+    tpLeft: null, tpRight: null
+  };
+}
+
+function makeLevel3() {
+  const W = 40, H = 40;
+  const g = Array.from({ length: H }, () => Array(W).fill('.'));
+  for (let i = 0; i < W; i++) { g[0][i] = '*'; g[H-1][i] = '*'; }
+  for (let i = 0; i < H; i++) { g[i][0] = '*'; g[i][W-1] = '*'; }
+  g[30][30] = 'D';
+  [[31,30],[30,29],[30,31],[29,30]].forEach(([r,c]) => g[r][c] = '#');
+  [[2,1],[2,2],[2,3],[2,4],[2,5],[3,5],[4,5],[5,5],
+   [3,1],[4,1],[5,1],[6,1],[6,2],[6,3],[6,4],[6,5]].forEach(([r,c]) => g[r][c] = '#');
+  g[20][20] = '@';
+  g[25][25] = 'B';
+  g[19][20] = '<';
+  g[5][4]  = '>';
+  return {
+    grid: g, W, H, px: 3, py: 3, hasKey: false, doorOpen: false, buttonPressed: false,
+    monsters: [{ x: 10, y: 10, type: 'random' }, { x: 18, y: 18, type: 'chase' }],
+    tpLeft: { r: 19, c: 20 }, tpRight: { r: 5, c: 4 }
+  };
+}
+
+// ─── Game state ──────────────────────────────────────────
+let state = {};
+
+function initGame() {
+  state = { level: 1, lives: 3, map: makeLevel1(), tick: 0, msg: 'Nível 1 — pegue a chave e abra a porta!' };
+  document.getElementById('overlay').style.display = 'none';
+  setupCanvas();
+  render();
+  updateHUD();
+}
+
+function restartGame() { initGame(); }
+
+// ─── Canvas ──────────────────────────────────────────────
+function setupCanvas() {
+  const cv = document.getElementById('gc');
+  const { W, H } = state.map;
+  const maxPx = 560;
+  const scale = Math.min(1, maxPx / (Math.max(W, H) * TILE));
+  cv.width  = W * TILE;
+  cv.height = H * TILE;
+  cv.style.width  = Math.round(W * TILE * scale) + 'px';
+  cv.style.height = Math.round(H * TILE * scale) + 'px';
+}
+
+function render() {
+  const cv = document.getElementById('gc');
+  const ctx = cv.getContext('2d');
+  const { W, H, grid, px, py, monsters } = state.map;
+  const tw = TILE, th = TILE;
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  const cellColors = { '@': '#F09595', 'D': '#639922', '=': '#97C459', '#': '#c0392b', 'B': '#EF9F27', '<': '#185FA5', '>': '#185FA5' };
+  const cellLabels = { '@': 'K', 'D': 'D', '=': '▭', '#': '▲', 'B': 'B', '<': '<', '>': '>' };
+
+  for (let r = 0; r < H; r++) {
+    for (let c = 0; c < W; c++) {
+      const ch = grid[r][c];
+      if (ch === '*') {
+        ctx.fillStyle = '#2d2d3a';
+        ctx.fillRect(c*tw, r*th, tw, th);
+        continue;
+      }
+      ctx.fillStyle = '#12121f';
+      ctx.fillRect(c*tw, r*th, tw, th);
+      if (ch === '.') continue;
+      const col = cellColors[ch];
+      if (col) {
+        const pad = 3;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.roundRect(c*tw+pad, r*th+pad, tw-pad*2, th-pad*2, 2);
+        ctx.fill();
+        const lbl = cellLabels[ch];
+        if (lbl) {
+          ctx.fillStyle = '#fff';
+          ctx.font = `bold ${Math.floor(tw*0.5)}px monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(lbl, c*tw+tw/2, r*th+th/2);
+        }
+      }
+    }
+  }
+
+  // monsters
+  if (monsters) {
+    monsters.forEach((m, i) => {
+      ctx.fillStyle = i === 0 ? '#E24B4A' : '#993556';
+      ctx.beginPath();
+      ctx.arc(m.x*tw+tw/2, m.y*th+th/2, tw*0.38, 0, Math.PI*2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = `bold ${Math.floor(tw*0.48)}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(i === 0 ? 'X' : 'V', m.x*tw+tw/2, m.y*th+th/2);
+    });
+  }
+
+  // player
+  ctx.fillStyle = '#378ADD';
+  ctx.beginPath();
+  ctx.arc(px*tw+tw/2, py*th+th/2, tw*0.42, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = `bold ${Math.floor(tw*0.52)}px monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('@', px*tw+tw/2, py*th+th/2);
+}
+
+// ─── HUD ─────────────────────────────────────────────────
+function updateHUD() {
+  document.getElementById('hud-level').textContent = state.level;
+  document.getElementById('hud-lives').textContent = '❤️'.repeat(state.lives) || '💀';
+  document.getElementById('hud-key').textContent  = state.map.hasKey ? '✓' : '✗';
+  document.getElementById('hud-door').textContent = state.map.doorOpen ? 'aberta' : 'fechada';
+  document.getElementById('msg-box').textContent  = state.msg;
+}
+
+function setMsg(m) { state.msg = m; updateHUD(); }
+
+// ─── Movement ────────────────────────────────────────────
+function canMove(x, y) {
+  const { grid, W, H } = state.map;
+  if (x < 0 || y < 0 || x >= W || y >= H) return false;
+  const ch = grid[y][x];
+  return ch !== '*' && ch !== 'D';
+}
+
+function move(dx, dy) {
+  const m = state.map;
+  const nx = m.px + dx;
+  const ny = m.py + dy;
+
+  state.tick++;
+  if (state.tick % 2 === 0) moveMonsters();
+
+  if (canMove(nx, ny)) {
+    const ch = m.grid[ny][nx];
+    if (ch === '#') { loseLife('Você pisou em um espinho!'); render(); updateHUD(); return; }
+    m.px = nx; m.py = ny;
+    if (ch === '=') { advanceLevel(); return; }
+  }
+
+  if (checkMonsterHit()) { loseLife('Você foi pego por um monstro!'); render(); updateHUD(); return; }
+  render();
+  updateHUD();
+}
+
+// ─── Monsters ────────────────────────────────────────────
+function moveMonsters() {
+  const { monsters, grid, W, H, px, py } = state.map;
+  if (!monsters) return;
+  monsters.forEach(m => {
+    let nx = m.x, ny = m.y;
+    if (m.type === 'random') {
+      const dirs = [[0,-1],[0,1],[-1,0],[1,0]];
+      const [ddx, ddy] = dirs[Math.floor(Math.random() * 4)];
+      nx = m.x + ddx; ny = m.y + ddy;
+    } else {
+      const ddx = px - m.x, ddy = py - m.y;
+      if (Math.abs(ddx) > Math.abs(ddy)) nx = m.x + (ddx > 0 ? 1 : -1);
+      else ny = m.y + (ddy > 0 ? 1 : -1);
+    }
+    if (nx >= 0 && nx < W && ny >= 0 && ny < H && grid[ny][nx] !== '*' && grid[ny][nx] !== '#') {
+      m.x = nx; m.y = ny;
+    }
+  });
+}
+
+function checkMonsterHit() {
+  const { monsters, px, py } = state.map;
+  if (!monsters) return false;
+  return monsters.some(m => m.x === px && m.y === py);
+}
+
+// ─── Interact ────────────────────────────────────────────
+function interact() {
+  const m = state.map;
+  const { px, py, grid, W, H } = m;
+  const adj = [[px,py],[px,py-1],[px,py+1],[px-1,py],[px+1,py]];
+  const inBounds = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+  const findAdj = (ch) => adj.find(([x,y]) => inBounds(x,y) && grid[y][x] === ch);
+  const hasAdj  = (ch) => !!findAdj(ch);
+
+  if (hasAdj('@')) {
+    const pos = findAdj('@');
+    grid[pos[1]][pos[0]] = '.';
+    m.hasKey = true;
+    setMsg('Você pegou a chave! Encontre a porta.');
+    return;
+  }
+  if (hasAdj('B') && !m.buttonPressed) {
+    m.buttonPressed = true;
+    const bp = findAdj('B');
+    if (bp) grid[bp[1]][bp[0]] = '.';
+    if (state.level === 2) { [[8,7],[7,6],[7,8],[6,7]].forEach(([r,c]) => grid[r][c] = '.'); }
+    if (state.level === 3) { [[31,30],[30,29],[30,31],[29,30]].forEach(([r,c]) => grid[r][c] = '.'); }
+    setMsg('Botão pressionado — espinhos removidos!');
+    return;
+  }
+  if (hasAdj('>') && state.level === 3) {
+    m.px = 20; m.py = 19;
+    setMsg('Teleportado!'); render(); updateHUD(); return;
+  }
+  if (hasAdj('<') && state.level === 3) {
+    m.px = 4; m.py = 5;
+    setMsg('Teleportado de volta!'); render(); updateHUD(); return;
+  }
+  if (hasAdj('D') && m.hasKey && !m.doorOpen) {
+    const dp = findAdj('D');
+    if (dp) grid[dp[1]][dp[0]] = '=';
+    m.doorOpen = true;
+    setMsg('Porta aberta! Caminhe por ela.');
+    render(); updateHUD(); return;
+  }
+  if (hasAdj('=')) { advanceLevel(); return; }
+  setMsg('Nada para interagir aqui.');
+  render(); updateHUD();
+}
+
+// ─── Level progression ───────────────────────────────────
+function advanceLevel() {
+  if (state.level === 3) { showOverlay(true); return; }
+  state.level++;
+  state.map = state.level === 2 ? makeLevel2() : makeLevel3();
+  setupCanvas();
+  setMsg(`Nível ${state.level} — ache a chave, pressione o botão e abra a porta!`);
+  render(); updateHUD();
+}
+
+// ─── Life & death ────────────────────────────────────────
+function loseLife(reason) {
+  state.lives--;
+  if (state.lives <= 0) { setMsg(reason); showOverlay(false); return; }
+  setMsg(reason + ` Restam ${state.lives} vidas.`);
+  resetLevel();
+}
+
+function resetLevel() {
+  state.map = state.level === 1 ? makeLevel1() : state.level === 2 ? makeLevel2() : makeLevel3();
+  setupCanvas(); render(); updateHUD();
+}
+
+function showOverlay(won) {
+  const ov = document.getElementById('overlay');
+  document.getElementById('ov-title').textContent = won ? 'Você ganhou! 🎉' : 'Game Over';
+  document.getElementById('ov-msg').textContent   = won
+    ? 'Parabéns — você completou os 3 níveis!'
+    : 'Você perdeu todas as vidas. Tente novamente!';
+  ov.style.display = 'flex';
+}
+
+// ─── Input ───────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  const map = {
+    ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0],
+    w:[0,-1], s:[0,1], a:[-1,0], d:[1,0],
+    W:[0,-1], S:[0,1], A:[-1,0], D:[1,0]
+  };
+  if (e.key === 'i' || e.key === 'I') { e.preventDefault(); interact(); return; }
+  const dir = map[e.key];
+  if (dir) { e.preventDefault(); move(dir[0], dir[1]); }
+});
+
+document.getElementById('btn-up').addEventListener('click',       () => move(0,-1));
+document.getElementById('btn-down').addEventListener('click',     () => move(0,1));
+document.getElementById('btn-left').addEventListener('click',     () => move(-1,0));
+document.getElementById('btn-right').addEventListener('click',    () => move(1,0));
+document.getElementById('btn-interact').addEventListener('click', () => interact());
+
+// ─── Start ───────────────────────────────────────────────
+initGame();
+</script>
+</body>
+</html>
